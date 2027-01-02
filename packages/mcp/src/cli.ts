@@ -26,9 +26,9 @@ function formatArg(value: unknown): string {
   }
 }
 
-export class KnoloStdioTransport extends StdioServerTransport {
-  override send(message: JSONRPCMessage): Promise<void> {
-    if (!('result' in message)) return super.send(message);
+function limitStdioSearchReply(message: JSONRPCMessage): JSONRPCMessage {
+  try {
+    if (!('result' in message)) return message;
     const { structuredContent, content, ...metadata } = message.result;
     if (
       !structuredContent ||
@@ -37,7 +37,7 @@ export class KnoloStdioTransport extends StdioServerTransport {
       !Array.isArray(content) ||
       typeof content[0]?.text !== 'string'
     ) {
-      return super.send(message);
+      return message;
     }
 
     const text = content[0].text;
@@ -56,9 +56,9 @@ export class KnoloStdioTransport extends StdioServerTransport {
       (text.length * 2 < cap &&
         Buffer.byteLength(serializeMessage(message)) <= cap)
     ) {
-      return super.send(message);
+      return message;
     }
-    return super.send({
+    return {
       ...message,
       result: {
         ...metadata,
@@ -69,7 +69,15 @@ export class KnoloStdioTransport extends StdioServerTransport {
           )
         ),
       },
-    });
+    };
+  } catch {
+    return message;
+  }
+}
+
+export class KnoloStdioTransport extends StdioServerTransport {
+  override send(message: JSONRPCMessage): Promise<void> {
+    return super.send(limitStdioSearchReply(message));
   }
 }
 

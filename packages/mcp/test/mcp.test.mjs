@@ -620,6 +620,40 @@ test('stdio stdout is only JSON-RPC and bad config exits first', async () => {
   assert.match(karFailed.stderr, /SHA-256/);
 });
 
+test('stdio knolo_search forwards the original reply when content inspection throws', async (t) => {
+  const { StdioServerTransport } =
+    await import('@modelcontextprotocol/server/stdio');
+  const { KnoloStdioTransport } = await import('../dist/cli.js');
+  const send = t.mock.method(
+    StdioServerTransport.prototype,
+    'send',
+    async () => {}
+  );
+  const transport = new KnoloStdioTransport();
+  const structuredContent = { hits: [], receipts: [] };
+  const { proxy, revoke } = Proxy.revocable([], {});
+  revoke();
+
+  const check = async (result) => {
+    const message = { jsonrpc: '2.0', id: 1, result };
+    send.mock.resetCalls();
+    await transport.send(message);
+    assert.equal(send.mock.callCount(), 1);
+    assert.equal(send.mock.calls[0].arguments[0], message);
+  };
+  await t.test('revoked proxy', () =>
+    check({ structuredContent, content: proxy })
+  );
+  await t.test('throwing getter', () =>
+    check({
+      structuredContent,
+      get content() {
+        throw new Error('cannot read content');
+      },
+    })
+  );
+});
+
 test('stdio knolo_search counts the UTF-8 envelope and newline at the exact cap', async (t) => {
   const { PassThrough } = await import('node:stream');
   const { serializeMessage } = await import('@modelcontextprotocol/server');
